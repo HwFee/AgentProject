@@ -19,12 +19,12 @@ class ModelRouter:
     def select(cls, agent_type: str) -> str:
         """根据 Agent 类型选择模型"""
         if agent_type in cls.PRO_MODELS:
-            return settings.deepseek_model_pro
-        return settings.deepseek_model_flash
+            return settings.active_llm_model_pro
+        return settings.active_llm_model_flash
 
     @classmethod
     def select_by_complexity(cls, complexity: str) -> str:
         """根据复杂度标签选择模型（备用策略）"""
         if complexity == "high":
-            return settings.deepseek_model_pro
-        return settings.deepseek_model_flash
+            return settings.active_llm_model_pro
+        return settings.active_llm_model_flash

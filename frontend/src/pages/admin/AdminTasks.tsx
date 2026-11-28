@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Eye, Square, Trash2 } from 'lucide-react'
+import Eye from 'reicon-react/icons/Eye'
+import StopCircle3 from 'reicon-react/icons/StopCircle3'
+import Trash3 from 'reicon-react/icons/Trash3'
 import { useAdminTasks } from '@/api/queries'
 import { useAdminDeleteTask, useAdminStopTask } from '@/api/mutations'
 import { StatusBadge } from '@/components/ui/StatusBadge'
@@ -9,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Select } from '@/components/ui/select'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { IconFrame } from '@/components/ui/IconFrame'
 import { toast } from '@/lib/toast'
 import { formatDateTime } from '@/lib/utils'
 import { MODE_LABELS, STATUS_LABELS, modeLabel } from '@/lib/constants'
@@ -50,15 +53,12 @@ export default function AdminTasksPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">任务管理</h1>
-        <p className="mt-1 text-sm text-muted-foreground">查看和管理全平台报告任务</p>
-      </div>
+    <div className="flex flex-1 flex-col gap-8">
+      <h1 className="text-2xl font-semibold tracking-tight text-foreground">任务管理</h1>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-4">
         <Select
-          className="w-36"
+          className="w-40"
           value={filters.status || ''}
           onChange={(v) => {
             setFilters({ ...filters, status: v })
@@ -67,7 +67,7 @@ export default function AdminTasksPage() {
           options={statusOptions}
         />
         <Select
-          className="w-36"
+          className="w-40"
           value={filters.mode || ''}
           onChange={(v) => {
             setFilters({ ...filters, mode: v })
@@ -77,10 +77,10 @@ export default function AdminTasksPage() {
         />
       </div>
 
-      <div className="flex flex-1 flex-col rounded-xl border border-border bg-card shadow-sm">
+      <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card">
         <div className="flex-1 overflow-auto">
           {isLoading ? (
-            <div className="space-y-3 p-4">
+            <div className="space-y-3 p-6">
               {[...Array(10)].map((_, i) => (
                 <Skeleton key={i} className="h-12 w-full" />
               ))}
@@ -89,57 +89,57 @@ export default function AdminTasksPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
-                  <th className="px-6 pb-3 pt-4">用户</th>
-                  <th className="px-6 pb-3 pt-4">报告标题</th>
-                  <th className="px-6 pb-3 pt-4">状态</th>
-                  <th className="px-6 pb-3 pt-4">模式</th>
-                  <th className="px-6 pb-3 pt-4">创建时间</th>
-                  <th className="px-6 pb-3 pt-4">更新时间</th>
-                  <th className="px-6 pb-3 pt-4">操作</th>
+                  <th className="px-6 py-4">用户</th>
+                  <th className="px-6 py-4">报告标题</th>
+                  <th className="px-6 py-4">状态</th>
+                  <th className="px-6 py-4">模式</th>
+                  <th className="px-6 py-4">创建时间</th>
+                  <th className="px-6 py-4">更新时间</th>
+                  <th className="w-1 whitespace-nowrap px-6 py-4 text-center">操作</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {data?.items?.map((task) => {
-                  const stoppable = ['pending', 'planning', 'running'].includes(task.status)
+                  const stoppable = ['pending', 'planning', 'running', 'awaiting_approval'].includes(task.status)
                   return (
-                    <tr key={task.id} className="transition-colors hover:bg-accent/50">
-                      <td className="px-6 py-3.5 text-muted-foreground">{task.username}</td>
-                      <td className="max-w-0 truncate px-6 py-3.5 font-medium text-foreground" style={{ maxWidth: '16rem' }}>
+                    <tr key={task.id} className="group transition-colors hover:bg-accent/50">
+                      <td className="whitespace-nowrap px-6 py-4 text-muted-foreground">{task.username}</td>
+                      <td className="max-w-0 truncate px-6 py-4 font-medium text-foreground" style={{ maxWidth: '18rem' }}>
                         {task.title}
                       </td>
-                      <td className="px-6 py-3.5">
+                      <td className="whitespace-nowrap px-6 py-4">
                         <StatusBadge status={task.status} />
                       </td>
-                      <td className="px-6 py-3.5 text-muted-foreground">{modeLabel(task.mode)}</td>
-                      <td className="px-6 py-3.5 text-muted-foreground">{formatDateTime(task.created_at)}</td>
-                      <td className="px-6 py-3.5 text-muted-foreground">{formatDateTime(task.updated_at)}</td>
-                      <td className="px-6 py-3.5">
-                        <div className="flex items-center gap-1.5">
+                      <td className="whitespace-nowrap px-6 py-4 text-muted-foreground">{modeLabel(task.mode)}</td>
+                      <td className="whitespace-nowrap px-6 py-4 text-muted-foreground">{formatDateTime(task.created_at)}</td>
+                      <td className="whitespace-nowrap px-6 py-4 text-muted-foreground">{formatDateTime(task.updated_at)}</td>
+                      <td className="w-1 whitespace-nowrap px-6 py-4">
+                        <div className="flex items-center justify-center gap-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                           <Link to={`/reports/${task.id}`}>
-                            <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-xs">
-                              <Eye className="h-3.5 w-3.5" />
-                              查看
+                            <Button variant="ghost" size="sm" className="gap-1 px-2">
+                              <IconFrame icon={Eye} />
+                              <span>查看</span>
                             </Button>
                           </Link>
                           {stoppable && (
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-8 gap-1 px-2 text-xs text-warning hover:text-warning"
+                              className="gap-1 px-2 text-warning hover:text-warning"
                               onClick={() => setConfirm({ kind: 'stop', id: task.id })}
                             >
-                              <Square className="h-3.5 w-3.5" />
-                              停止
+                              <IconFrame icon={StopCircle3} />
+                              <span>停止</span>
                             </Button>
                           )}
                           <Button
                             variant="ghost"
-                            size="sm"
-                            className="h-8 w-8 px-0 text-muted-foreground hover:text-destructive"
+                            size="icon"
+                            className="text-muted-foreground hover:text-destructive"
                             onClick={() => setConfirm({ kind: 'delete', id: task.id })}
                             title="删除"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <IconFrame icon={Trash3} />
                           </Button>
                         </div>
                       </td>

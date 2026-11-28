@@ -12,6 +12,7 @@ from models.base import Base
 class TaskStatus(str, enum.Enum):
     PENDING = "pending"
     PLANNING = "planning"
+    AWAITING_APPROVAL = "awaiting_approval"
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
@@ -67,6 +68,12 @@ class ReportTask(Base):
     )
     tool_events: Mapped[list["ReportToolEvent"]] = relationship(
         "ReportToolEvent", back_populates="report", cascade="all, delete-orphan"
+    )
+    chat_messages: Mapped[list["ReportChatMessage"]] = relationship(
+        "ReportChatMessage", back_populates="report", cascade="all, delete-orphan"
+    )
+    sources: Mapped[list["ReportSource"]] = relationship(
+        "ReportSource", back_populates="report", cascade="all, delete-orphan"
     )
 
 
@@ -187,3 +194,43 @@ class ReportToolEvent(Base):
 
     # Relationships
     report: Mapped["ReportTask"] = relationship("ReportTask", back_populates="tool_events")
+
+
+
+class ReportChatMessage(Base):
+    __tablename__ = "report_chat_messages"
+
+    report_id: Mapped[int] = mapped_column(
+        ForeignKey("report_tasks.id", ondelete="CASCADE"), nullable=False, comment="报告ID"
+    )
+    role: Mapped[str] = mapped_column(String(20), nullable=False, comment="角色: user/assistant/system")
+    content: Mapped[str] = mapped_column(Text, nullable=False, default="", comment="消息内容")
+    action_type: Mapped[Optional[str]] = mapped_column(
+        String(50), nullable=True, comment="操作类型: rerun/edit_artifact/edit_final_report/inline_edit/info/none"
+    )
+    target_step_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, comment="目标步骤ID")
+    target_artifact_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, comment="目标产物ID")
+    selection_context: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True, comment="划词改写上下文")
+    status: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="completed", comment="状态: pending/streaming/completed/failed"
+    )
+    result_meta: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True, comment="执行结果元数据")
+
+    report: Mapped["ReportTask"] = relationship("ReportTask", back_populates="chat_messages")
+
+
+class ReportSource(Base):
+    __tablename__ = "report_sources"
+
+    report_id: Mapped[int] = mapped_column(
+        ForeignKey("report_tasks.id", ondelete="CASCADE"), nullable=False, comment="报告ID"
+    )
+    citation_index: Mapped[int] = mapped_column(Integer, nullable=False, comment="引用编号 [N]")
+    title: Mapped[str] = mapped_column(String(500), nullable=False, comment="来源标题")
+    url: Mapped[str] = mapped_column(Text, nullable=False, comment="来源链接")
+    domain: Mapped[str] = mapped_column(String(255), nullable=False, default="", comment="域名")
+    snippet: Mapped[Optional[str]] = mapped_column(Text, nullable=True, comment="搜索摘要")
+    fetched_excerpt: Mapped[Optional[str]] = mapped_column(Text, nullable=True, comment="抓取正文摘录")
+    step_id: Mapped[str] = mapped_column(String(100), nullable=False, default="research_collect", comment="来源步骤ID")
+
+    report: Mapped["ReportTask"] = relationship("ReportTask", back_populates="sources")

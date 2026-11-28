@@ -49,3 +49,12 @@ class TestExportReportSkill:
         result = skill.execute(context, step)
         assert isinstance(result.output, dict)
         assert isinstance(result.artifacts, dict)
+
+
+def test_build_skill_pool_keeps_builtin_adapters_priority():
+    from workers.report_worker import _build_skill_pool
+
+    pool = _build_skill_pool()
+    assert isinstance(pool.get("writing.de_ai_polish"), DeAiPolishSkill)
+    assert isinstance(pool.get("review.quality_check"), QualityReviewSkill)
+    assert isinstance(pool.get("export.report_files"), ExportReportSkill)

@@ -40,6 +40,7 @@
 | 13 | GET | `/api/reports/{task_id}/attachments` | 是 | report.py |
 | 14 | GET | `/api/reports/{task_id}/result` | 是 | report.py |
 | 15 | POST | `/api/reports/{task_id}/stop` | 是 | report.py |
+| 15b | POST | `/api/reports/{task_id}/resume` | 是 | report.py |
 | 16 | DELETE | `/api/reports/{task_id}` | 是 | report.py |
 | 17 | GET | `/api/reports/{task_id}/pipeline` | 是 | report.py |
 | 18 | GET | `/api/reports/{task_id}/steps` | 是 | report.py |
@@ -357,13 +358,19 @@ pending ──→ planning ──→ running ──→ completed
 ### 2.8 POST `/api/reports/{task_id}/stop` 停止任务
 
 认证：access_token。无请求体。
-仅当 `status ∈ {pending, planning, running}`，否则 400 `任务当前状态为 X，无法停止`。
+仅当 `status ∈ {pending, planning, running, awaiting_approval}`，否则 400 `任务当前状态为 X，无法停止`。
 响应 200：`{ "status_code":200, "message":"任务已停止", "data":{"status":"cancelled"} }`
-> 仅改库，**不会真正终止 worker 执行**（见 2.1 末尾警告）。
+
+行为（协作式取消，非仅改库）：
+
+1. 任务状态写为 `cancelled` 并广播 `task.status`；同时将仍在 `running` 的节点批量清扫为 `cancelled`（含 `completed_at`，`ReportCRUD.cancel_running_nodes`）。
+2. 执行中步骤的 Skill 在 LLM 流式输出/搜索/抓取/章节循环内以 ~0.4s 节流探针（`pipeline/cancel_probe.py`）感知停止信号，抛 `TaskCancelledError` 协作式中断——被中断节点标记 `cancelled`（非 `failed`），不写残缺产物，Celery 不重试。
+3. 执行器在步骤/拓扑层边界与非流式步骤落库前二次检查；`run_seq` 机制使旧执行流在新一轮执行启动后自动失效，防止并发脏写。
+4. 停止后可随时通过 `POST /resume`（见 9.3 节）断点续跑，已完成步骤不重跑。
 
 ### 2.9 DELETE `/api/reports/{task_id}` 删除报告
 
-认证：access_token。级联删除节点/附件/产物/版本/工具事件（ORM cascade）。**不删除磁盘上的附件与导出文件。**
+认证：access_token。**显式逐表级联删除**节点/附件/产物/版本/工具事件/对话消息/引用来源（`ReportCRUD.delete_task`，非 ORM 关系级联——避免 SQLite 主键复用后孤儿数据在同 id 新报告中复活）；删除前由路由同步清理磁盘上的 `uploads/reports/{task_id}/`、`images/reports/{task_id}/` 及导出文件。
 响应 200：`{ "status_code":200, "message":"删除成功", "data":null }`
 
 ### 2.10 GET `/api/reports/{task_id}/pipeline` DAG 规划视图
@@ -522,9 +529,9 @@ pending ──→ planning ──→ running ──→ completed
 ### 3.7 POST `/api/reports/{task_id}/rerun/{step_id}` 重跑指定步骤
 
 认证：access_token。无请求体。
-前置条件：任务 `status ∈ {completed, failed}`，否则 400 `报告尚未完成，无法重跑`。
-行为：等价于 3.6 的「重跑分支」（`change_reason="User requested rerun"`）。step_id 不在规划中 → 200 + `{"error": "Step X not found", "action": "none"}`。
-响应 200：同 3.6 重跑分支（`action:"rerun"`，成功 `status:"completed"`，失败 `status:"failed"` + `error`）。
+前置条件：任务 `status ∈ {completed, failed, cancelled}`，否则 400 `报告尚未完成，无法重跑`。
+行为：**异步入队**（HTTP `202` + `message_id`），通过 SSE 推送重跑进度。提交时递增 `dag_plan.run_seq` 并将任务置为 `running`、清空 `error_msg`、广播 `task.status`——此后若再次被 `/stop` 取消，后台 `rerun_from_step` 的 `update_task_status_guarded` 会在启动窗口精准拦下。重跑从指定步骤开始覆盖写新版本，完成后重新导出 PDF/DOCX。
+响应 202：`{ "status_code":202, "message":"重跑任务已提交", "data":{"action":"rerun", "step_id":"…", "status":"running", "message_id":N} }`。
 
 ### 3.8 GET `/api/reports/{task_id}/tool-events` 工具事件流
 
@@ -627,7 +634,7 @@ Query 参数：`page`(1) / `page_size`(10) / `status` / `mode` / `user_id`(int) 
 
 ### 4.5 POST `/api/admin/tasks/{task_id}/stop`
 
-无请求体。仅 `pending/planning/running` 可停，否则 400 `任务当前状态无法停止`。响应 200 `{"status_code":200,"message":"任务已停止","data":null}`（同样不真正终止 worker）。
+无请求体。仅 `pending/planning/running/awaiting_approval` 可停，否则 400 `任务当前状态无法停止`。与用户侧 `/stop` 相同的协作式取消语义（清扫 running 节点为 cancelled、步骤内探针中断、可断点续跑，见 2.8）。响应 200 `{"status_code":200,"message":"任务已停止","data":null}`。
 
 ### 4.6 DELETE `/api/admin/tasks/{task_id}`
 
@@ -829,3 +836,45 @@ Celery 配置（`config/celery.py`）：json 序列化、时区 Asia/Shanghai（
 15. **CWD 强依赖** — `main.py:48` 静态目录、导出路径（`services/export.py` 各方法）、`uploads/`（`routers/report.py:97`）、`SkillPackageLoader("../skills")`（`skills/loader.py:9`）、`SkillRegistry("skills")`（`services/skill_registry.py:16`）全部依赖进程启动目录。建议改为 `Path(__file__).parent` 锚定。
 
 16. **轮询与接口轻量化** — 列表接口返回全量 `final_report_md`（`ReportTaskResponse`），列表页数据量大；产物/tool-events 前端无条件 3s 轮询（含已完成任务）。建议拆分轻量列表 schema + 按状态门控轮询。
+
+
+---
+
+## 9. Canvas 工作台与实时流升级契约增量（2026-11-28）
+
+> 本节记录 2026-11-28 全栈升级后的接口增量与行为变更（完全向后兼容原有查询接口）：
+
+### 9.1 统一 Provider 策略
+- LLM 对话/流式撰写、WebSearch（`POST {deepseek_base_url}/tools/search`）与 WebFetch（`POST {deepseek_base_url}/tools/fetch`）统一使用 **DeepSeek** 作为提供方（由 `settings.deepseek_api_key` 与 `settings.deepseek_base_url` 驱动）。
+
+### 9.2 新增状态与数据库表
+- `TaskStatus` 新增 `awaiting_approval`（大纲生成后暂停等待用户审核）。
+- 新增表：`report_chat_messages`（持久化对话与划词改写记录）、`report_sources`（结构化引用来源与抓取正文摘录 `fetched_excerpt`）。
+- `ArtifactVersion.source_type` 新增 `inline_edit`、`outline_approval`、`quality_revision`。
+- `NodeResponse` 新增 `model_used`、`token_usage`；`ReportTaskResponse` 新增 `template_file_id`。
+
+### 9.3 新增与改造端点
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/reports/{task_id}/stream` | SSE 实时事件流（`task.status`、`step.*`、`tool.event`、`artifact.delta`、`artifact.updated`、`hitl.outline_ready`、`chat.delta`、`chat.completed`、`quality.scored`）；Redis Pub/Sub 不可达时自动降级进程内内存总线。 |
+| POST | `/api/reports/generate` | 新增可选表单字段 `auto_approve` (bool，默认 `false`) 与 `template_file_index` (int，绑定 `template_file_id`)。 |
+| POST | `/api/reports/{task_id}/approve-outline` | `{outline_content}` 审核确认大纲并继续恢复后半程流水线。 |
+| PUT | `/api/reports/{task_id}/artifacts/{artifact_id}` | `{content, change_reason?}` 手动保存产物内容为新版本（`source_type="user_edit"`）。 |
+| POST | `/api/reports/{task_id}/inline-edit` | `{artifact_id, selected_text, instruction, before_context?, after_context?}` 划词局部流式改写并生成 `inline_edit` 版本。 |
+| POST | `/api/reports/{task_id}/export` | 按需重新导出当前 `final_report_md` 为 PDF / DOCX。 |
+| POST | `/api/reports/{task_id}/chat` | 改造为异步入队（HTTP `202` + `message_id`），持久化至 `report_chat_messages` 并通过 SSE 推送结果。 |
+| POST | `/api/reports/{task_id}/rerun/{step_id}` | 改造为异步入队（HTTP `202` + `message_id`），通过 SSE 推送重跑进度。 |
+| GET | `/api/reports/{task_id}/chat/messages` | 获取持久化对话历史。 |
+| GET | `/api/reports/{task_id}/sources` | 获取结构化引用来源列表。 |
+| GET | `/api/reports/{task_id}/attachments/{attachment_id}/download` | 下载指定上传附件（含归属与路径穿越校验）。 |
+| DELETE | `/api/reports/{task_id}` | 删除任务时同步清理磁盘上的 `uploads/reports/{task_id}/` 与 `images/reports/{task_id}/` 及导出文件。 |
+
+
+### POST /api/reports/{task_id}/resume（断点续跑）
+
+- 允许状态：`cancelled` / `failed`；其余状态返回 400。
+- 行为：递增 `dag_plan.run_seq`（旧执行流取消探针立即失效，防并发脏写），按 `dag_plan.paused_after_step` 决定回到 `awaiting_approval`（HITL 大纲确认点停止时）或 `running`，从 `ReportArtifact`/`ReportSource`/`AgentNode` 重建上下文后只执行未完成步骤。
+- 若停止发生在大纲确认门之前（`requirement_intake`/`outline_plan` 阶段），恢复执行器仍以 `pause_after_step=outline_plan` 运行，跑到大纲后停在 `awaiting_approval` 等待人工审纲，不会跳过确认门。
+- 恢复时清空 `error_msg`；任务完成后 `update_task_result` 也会置空 `error_msg`，避免残留旧报错横幅。
+- 响应：`{ status, run_seq }`。
+- 停止接口 `/stop` 现在同时将 running 节点清扫为 `cancelled`；流水线步骤内（LLM 流式/搜索/章节循环）以 ~0.4s 粒度协作式中断。

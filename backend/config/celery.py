@@ -1,6 +1,10 @@
 import logging
+import time
 
 logger = logging.getLogger(__name__)
+
+_celery_down_until: float = 0.0
+_CELERY_COOLDOWN_SECONDS = 30.0
 
 try:
     from celery import Celery
@@ -25,18 +29,27 @@ try:
     )
 
     def is_celery_available() -> bool:
-        """检查 Celery broker (Redis) 是否可连接"""
+        """快速探测 Celery broker (Redis) 是否可达，失败后短时缓存避免阻塞请求。"""
+        global _celery_down_until
+        if time.monotonic() < _celery_down_until:
+            return False
         try:
-            conn = celery_app.connection()
-            conn.connect()
-            conn.release()
-            return True
+            import redis as sync_redis
+
+            client = sync_redis.from_url(
+                settings.redis_url, socket_connect_timeout=0.3, socket_timeout=0.3
+            )
+            try:
+                client.ping()
+                return True
+            finally:
+                client.close()
         except Exception as e:
+            _celery_down_until = time.monotonic() + _CELERY_COOLDOWN_SECONDS
             logger.debug(f"Celery broker 连接失败: {e}")
             return False
 
 except ImportError:
-    # Celery not installed - create a mock for development
     from uuid import uuid4
 
     class MockAsyncResult:

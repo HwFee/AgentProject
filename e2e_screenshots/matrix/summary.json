@@ -1,0 +1,47 @@
+{
+  "assertions": {
+    "b_stop_accepted": true,
+    "b_early_cancelled": true,
+    "b_resume_accepted": true,
+    "b_p0_hitl_gate_not_skipped": true,
+    "b_approve_button_visible": true,
+    "b_approved_back_to_running": true,
+    "b_research_running": true,
+    "b_research_cancel_within_15s": true,
+    "b_research_node_cancelled_with_ts": true,
+    "b_resume2_accepted": true,
+    "a_reach_late_step": true,
+    "a_cancelled_within_10s": true,
+    "a_no_failed_nodes": true,
+    "a_no_running_nodes_left": true,
+    "a_cancelled_nodes_have_completed_at": true,
+    "a_resume_button_visible": true,
+    "b_reach_polish": true,
+    "b_cancelled_at_polish": true,
+    "c_rerun_cancelled_accepted_202": true,
+    "c_rerun_progresses_to_running": true,
+    "c_rerun_finished_completed": true,
+    "c_error_msg_null": true,
+    "a_resumed_to_completed": true,
+    "a_completed_steps_not_rerun": true,
+    "a_error_msg_null_after_complete": true,
+    "a_final_report_nonempty": true,
+    "d_resume_failed_accepted": true,
+    "d_error_msg_cleared_on_resume": true,
+    "d_recompleted": true,
+    "d_error_msg_null_after_complete": true
+  },
+  "timing": {
+    "b_early_cancel_latency_s": 0.0,
+    "b_research_cancel_latency_s": 0.01,
+    "a_cancel_latency_s": 0.01,
+    "b_rerun_to_finish_s": 188.6,
+    "a_resume_to_finish_s": 442.1
+  },
+  "details": {
+    "report_a_id": 6,
+    "report_b_id": 7
+  },
+  "errors": [],
+  "passed": "30/30"
+}

@@ -1,10 +1,79 @@
-import type { Artifact, PipelineStep, StepNodeStatus, ToolEvent } from '@/types'
+import type { Artifact, PipelineStep, QualityScorecard, StepNodeStatus, TokenUsage, ToolEvent } from '@/types'
 import { PIPELINE_STEP_LABELS, PIPELINE_STEP_ORDER } from '@/lib/constants'
+
+export interface TocItem {
+  id: string
+  text: string
+  level: number
+}
+
+export function slugifyHeading(text: string): string {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\u4e00-\u9fa5\s-]/g, '')
+    .replace(/\s+/g, '-')
+}
+
+export function extractToc(markdown: string): TocItem[] {
+  const items: TocItem[] = []
+  const lines = markdown.split(/\r?\n/)
+  let inFence = false
+  for (const line of lines) {
+    if (line.trim().startsWith('```')) {
+      inFence = !inFence
+      continue
+    }
+    if (inFence) continue
+    const m = line.match(/^(#{1,3})\s+(.+)$/)
+    if (m) {
+      const level = m[1].length
+      const text = m[2].replace(/[`*_[\]]/g, '').trim()
+      if (text) items.push({ id: slugifyHeading(text), text, level })
+    }
+  }
+  return items
+}
+
+export function parseScorecardFromMarkdown(md?: string): QualityScorecard | null {
+  if (!md) return null
+  const jsonMatch = md.match(/```json\s*(\{[\s\S]*?\})\s*```/)
+  if (jsonMatch) {
+    try {
+      const parsed = JSON.parse(jsonMatch[1]) as QualityScorecard
+      if (parsed && parsed.scores) return parsed
+    } catch {
+      // fallback to regex
+    }
+  }
+  const scores: QualityScorecard['scores'] = {}
+  const map: Array<[keyof QualityScorecard['scores'], RegExp]> = [
+    ['requirement_match', /需求匹配度[：:]\s*(\d+)\s*\/\s*10/],
+    ['content_depth', /内容深度[：:]\s*(\d+)\s*\/\s*10/],
+    ['structure_quality', /结构质量[：:]\s*(\d+)\s*\/\s*10/],
+    ['data_accuracy', /数据准确性[：:]\s*(\d+)\s*\/\s*10/],
+    ['expression_quality', /表达质量[：:]\s*(\d+)\s*\/\s*10/],
+  ]
+  for (const [k, re] of map) {
+    const m = md.match(re)
+    if (m) scores[k] = Number(m[1])
+  }
+  const values = Object.values(scores).filter((v): v is number => typeof v === 'number')
+  if (values.length === 0) return null
+  const total = values.reduce((a, b) => a + b, 0)
+  return {
+    scores,
+    total_score: total,
+    verdict: md.toUpperCase().includes('NEEDS_REVISION') ? 'NEEDS_REVISION' : 'PASS',
+  }
+}
 
 export interface StepRow {
   id: string
   name: string
   status: string
+  modelUsed?: string
+  tokenUsage?: TokenUsage | null
   startedAt?: string | null
   completedAt?: string | null
   events: ToolEvent[]
@@ -15,11 +84,6 @@ export interface StepRow {
 const statusPriority = (s: string) =>
   s === 'completed' ? 3 : s === 'running' || s === 'planning' ? 2 : s === 'failed' ? 0 : 1
 
-/**
- * 组装步骤时间线视图模型：
- * - 节点去重（rerun 后同 step_id 多条，保留状态最优的一条）
- * - 步骤顺序与名称优先取后端 /pipeline 返回的规划，缺失时用 constants 兜底
- */
 export function buildStepRows({
   nodes,
   pipelineSteps,
@@ -78,6 +142,8 @@ export function buildStepRows({
         id: stepId,
         name: planned?.name || PIPELINE_STEP_LABELS[stepId] || stepId,
         status: node?.status || planned?.status || (events.length ? 'completed' : 'pending'),
+        modelUsed: node?.model_used,
+        tokenUsage: node?.token_usage,
         startedAt: started,
         completedAt: completed,
         events,

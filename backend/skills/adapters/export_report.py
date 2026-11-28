@@ -16,6 +16,7 @@ class ExportReportSkill:
 
         exported = {}
 
+        context.check_cancelled()
         pdf_started = datetime.utcnow()
         pdf_filename = f"report_{task_id}_{int(datetime.now().timestamp())}.pdf"
         pdf_full_path = "/".join(["images", "reports", pdf_filename])
@@ -45,6 +46,7 @@ class ExportReportSkill:
                 "completed_at": datetime.utcnow(),
             })
 
+        context.check_cancelled()
         docx_started = datetime.utcnow()
         docx_filename = f"report_{task_id}_{int(datetime.now().timestamp())}.docx"
         docx_full_path = "/".join(["images", "reports", docx_filename])

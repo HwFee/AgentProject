@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
-import { X } from 'lucide-react'
+import X from 'reicon-react/icons/X'
+import { IconFrame } from './IconFrame'
 import { cn } from '@/lib/utils'
 import { Button } from './button'
 
@@ -36,18 +37,23 @@ export function Dialog({ open, onClose, title, description, children, className 
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className={cn('w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-xl', className)}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        className={cn('w-full max-w-md rounded-2xl border border-border bg-card p-6', className)}
+      >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold text-card-foreground">{title}</h2>
-            {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+            <h2 className="text-[18px] font-semibold text-card-foreground">{title}</h2>
+            {description && <p className="mt-2 text-sm text-muted-foreground">{description}</p>}
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             aria-label="关闭"
           >
-            <X className="h-4 w-4" />
+            <IconFrame icon={X} />
           </button>
         </div>
         {children && <div className="mt-4">{children}</div>}

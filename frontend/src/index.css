@@ -4,66 +4,68 @@
 
 @layer base {
   :root {
-    --background: 220 20% 97%;
-    --foreground: 222 47% 11%;
+    /* Apple 极简中性 90:10 浅色工作台（主文本 #181818 / 次文本 #6A6A6A / 单一强调色） */
+    --background: 0 0% 99%;
+    --foreground: 0 0% 9.4%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 0 0% 9.4%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    --primary: 221 83% 53%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 220 14% 96%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 220 14% 96%;
-    --muted-foreground: 220 9% 46%;
-    --accent: 220 14% 96%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 210 40% 98%;
-    --success: 142 71% 45%;
-    --success-foreground: 210 40% 98%;
-    --warning: 32 95% 44%;
-    --warning-foreground: 210 40% 98%;
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 221 83% 53%;
-    --sidebar: 222 47% 11%;
-    --sidebar-foreground: 215 20% 65%;
-    --sidebar-active: 221 83% 53%;
+    --popover-foreground: 0 0% 9.4%;
+    --primary: 211 100% 45%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 96%;
+    --secondary-foreground: 0 0% 9.4%;
+    --muted: 0 0% 96%;
+    --muted-foreground: 0 0% 41.6%;
+    --accent: 0 0% 95%;
+    --accent-foreground: 0 0% 9.4%;
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 145 55% 36%;
+    --success-foreground: 0 0% 100%;
+    --warning: 32 88% 44%;
+    --warning-foreground: 0 0% 100%;
+    --border: 0 0% 90%;
+    --input: 0 0% 88%;
+    --ring: 211 100% 45%;
+    --sidebar: 0 0% 97%;
+    --sidebar-foreground: 0 0% 41.6%;
+    --sidebar-active: 211 100% 45%;
     --sidebar-active-foreground: 0 0% 100%;
-    --sidebar-border: 217 33% 17%;
+    --sidebar-border: 0 0% 90%;
     --radius: 0.5rem;
   }
 
   .dark {
-    --background: 222 47% 8%;
-    --foreground: 210 40% 96%;
-    --card: 222 47% 11%;
-    --card-foreground: 210 40% 96%;
-    --popover: 222 47% 11%;
-    --popover-foreground: 210 40% 96%;
-    --primary: 217 91% 60%;
-    --primary-foreground: 222 47% 11%;
-    --secondary: 217 33% 17%;
-    --secondary-foreground: 210 40% 96%;
-    --muted: 217 33% 17%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 217 33% 17%;
-    --accent-foreground: 210 40% 96%;
-    --destructive: 0 63% 50%;
-    --destructive-foreground: 210 40% 98%;
-    --success: 142 69% 58%;
-    --success-foreground: 222 47% 11%;
-    --warning: 32 95% 55%;
-    --warning-foreground: 222 47% 11%;
-    --border: 217 33% 20%;
-    --input: 217 33% 20%;
-    --ring: 217 91% 60%;
-    --sidebar: 222 47% 6%;
-    --sidebar-foreground: 215 20% 65%;
-    --sidebar-active: 217 91% 60%;
-    --sidebar-active-foreground: 222 47% 11%;
-    --sidebar-border: 217 33% 15%;
+    /* 纯净中性炭黑 90:10 暗色工作台 */
+    --background: 0 0% 7%;
+    --foreground: 0 0% 93%;
+    --card: 0 0% 10%;
+    --card-foreground: 0 0% 93%;
+    --popover: 0 0% 11%;
+    --popover-foreground: 0 0% 93%;
+    --primary: 211 100% 56%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 15%;
+    --secondary-foreground: 0 0% 93%;
+    --muted: 0 0% 15%;
+    --muted-foreground: 0 0% 62%;
+    --accent: 0 0% 16%;
+    --accent-foreground: 0 0% 95%;
+    --destructive: 0 68% 54%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 145 55% 48%;
+    --success-foreground: 0 0% 8%;
+    --warning: 35 90% 56%;
+    --warning-foreground: 0 0% 8%;
+    --border: 0 0% 18%;
+    --input: 0 0% 20%;
+    --ring: 211 100% 56%;
+    --sidebar: 0 0% 6%;
+    --sidebar-foreground: 0 0% 62%;
+    --sidebar-active: 211 100% 56%;
+    --sidebar-active-foreground: 0 0% 100%;
+    --sidebar-border: 0 0% 15%;
   }
 }
 
@@ -71,10 +73,68 @@
   * {
     @apply border-border;
   }
+  html {
+    font-size: 16px;
+  }
+  @media (min-width: 1280px) {
+    html {
+      font-size: 17px;
+    }
+  }
+  @media (min-width: 1800px) {
+    html {
+      font-size: 18px;
+    }
+  }
   body {
-    @apply bg-background text-foreground;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    @apply bg-background text-foreground antialiased;
+    font-family: 'Geist Variable', 'Geist', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
     font-feature-settings: "rlig" 1, "calt" 1;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+  }
+}
+
+@layer components {
+  /* 文档画布 prose 精细化适配浅/暗双主题 */
+  .canvas-prose {
+    @apply prose prose-base max-w-none text-card-foreground leading-relaxed;
+    --tw-prose-body: hsl(var(--card-foreground));
+    --tw-prose-headings: hsl(var(--foreground));
+    --tw-prose-links: hsl(var(--primary));
+    --tw-prose-bold: hsl(var(--foreground));
+    --tw-prose-counters: hsl(var(--muted-foreground));
+    --tw-prose-bullets: hsl(var(--muted-foreground));
+    --tw-prose-hr: hsl(var(--border));
+    --tw-prose-quotes: hsl(var(--foreground));
+    --tw-prose-quote-borders: hsl(var(--primary) / 0.45);
+    --tw-prose-code: hsl(var(--foreground));
+    --tw-prose-pre-bg: hsl(var(--muted));
+    --tw-prose-pre-code: hsl(var(--foreground));
+    --tw-prose-th-borders: hsl(var(--border));
+    --tw-prose-td-borders: hsl(var(--border));
+  }
+
+  .canvas-prose table {
+    @apply w-full border-collapse overflow-hidden rounded-xl border border-border text-sm;
+  }
+
+  .canvas-prose thead th {
+    @apply bg-muted/60 px-4 py-3 text-left font-semibold text-foreground;
+  }
+
+  .canvas-prose tbody td {
+    @apply border-t border-border px-4 py-3 align-top;
+  }
+
+  .canvas-prose pre {
+    @apply rounded-xl border border-border bg-muted/60 p-4 text-sm leading-relaxed;
+  }
+
+  @media (min-width: 1024px) {
+    .canvas-left-pane {
+      width: var(--left-pane-width, 34%);
+    }
   }
 }
 
@@ -100,6 +160,6 @@
 
   .scrollbar-thin::-webkit-scrollbar-thumb {
     background-color: hsl(var(--border));
-    border-radius: 3px;
+    border-radius: 4px;
   }
 }

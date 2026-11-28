@@ -25,7 +25,9 @@ class AdminCRUD:
             select(func.count(ReportTask.id)).where(ReportTask.created_at >= today)
         )
         running_tasks = await db.scalar(
-            select(func.count(ReportTask.id)).where(ReportTask.status.in_(["running", "planning"]))
+            select(func.count(ReportTask.id)).where(
+                ReportTask.status.in_(["pending", "running", "planning", "awaiting_approval"])
+            )
         )
         failed_tasks = await db.scalar(
             select(func.count(ReportTask.id)).where(ReportTask.status == "failed")

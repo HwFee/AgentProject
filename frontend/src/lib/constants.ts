@@ -2,15 +2,15 @@ import type { ReportMode } from '@/types'
 
 /**
  * 全局文案单点真相：状态 / 模式 / 流水线步骤的中文标签。
- * 任何页面不得再各自维护标签表。
  */
 
 export const SYSTEM_NAME = '基于 Agent 的技术报告生成系统'
-export const SYSTEM_NAME_SHORT = 'Report Agent'
+export const SYSTEM_NAME_SHORT = 'Report Studio'
 
 export type TaskStatus =
   | 'pending'
   | 'planning'
+  | 'awaiting_approval'
   | 'running'
   | 'completed'
   | 'failed'
@@ -19,16 +19,17 @@ export type TaskStatus =
 export const STATUS_LABELS: Record<string, string> = {
   pending: '排队中',
   planning: '规划中',
+  awaiting_approval: '待确认大纲',
   running: '生成中',
   completed: '已完成',
   failed: '失败',
   cancelled: '已取消',
 }
 
-/** 状态 → 语义色（供 badge / 图标使用 token 类名） */
 export const STATUS_TONES: Record<string, 'success' | 'warning' | 'destructive' | 'info' | 'muted'> = {
   pending: 'muted',
   planning: 'info',
+  awaiting_approval: 'warning',
   running: 'warning',
   completed: 'success',
   failed: 'destructive',
@@ -36,22 +37,21 @@ export const STATUS_TONES: Record<string, 'success' | 'warning' | 'destructive' 
 }
 
 export const MODE_LABELS: Record<ReportMode, string> = {
-  generate: '从零生成',
-  template: '基于模板',
-  reference: '参考资料',
-  edit: '迭代修改',
+  generate: '深度生成',
+  template: '模板套写',
+  reference: '资料研报',
+  edit: '原稿精修',
 }
 
 export const MODE_DESCRIPTIONS: Record<ReportMode, string> = {
-  generate: '从零开始，AI 根据您的需求生成完整的报告内容。',
-  template: '使用预设模板为基础，快速生成标准化报告。',
-  reference: '基于上传的参考文档，生成带引用的专业报告。',
-  edit: '基于已有报告或初稿，进行优化和扩展。',
+  generate: '全网 DeepSeek 检索 + 正文抓取 + 大纲规划 + 分章节深度成稿。',
+  template: '严格遵循指定模板附件的章节结构填充专业研究内容。',
+  reference: '以您上传的附件为核心证据来源，严控幻觉并保留清晰溯源。',
+  edit: '跳过大纲与外网检索，直接基于原稿与修改诉求定向精修润色。',
 }
 
 export const REPORT_MODES: ReportMode[] = ['generate', 'template', 'reference', 'edit']
 
-/** 流水线步骤的默认顺序与中文名（后端 /api/reports/pipeline 不可用时兜底） */
 export const PIPELINE_STEP_ORDER = [
   'requirement_intake',
   'outline_plan',
@@ -74,19 +74,19 @@ export const PIPELINE_STEP_LABELS: Record<string, string> = {
   export_files: '导出文件',
 }
 
-/** 工具事件类型 → 中文名 */
 export const TOOL_EVENT_LABELS: Record<string, string> = {
   analyze_requirement: '解析需求',
   search: '搜索资料',
-  read_url: '读取网页',
-  read_file: '读取文件',
-  create_file: '创建文件',
-  edit_file: '编辑文件',
-  analyze_data: '分析数据',
+  read_url: '抓取网页',
+  read_file: '读取附件',
+  create_file: '生成产物',
+  edit_file: '编辑润色',
+  analyze_data: '沙箱分析',
   generate_chart: '生成图表',
   review: '质量检查',
   export_pdf: '导出 PDF',
   export_docx: '导出 DOCX',
+  skill_execution: '扩展技能',
 }
 
 export function statusLabel(status: string): string {

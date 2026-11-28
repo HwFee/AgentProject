@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Plus, Search } from 'lucide-react'
+import Add from 'reicon-react/icons/Add'
+import Search from 'reicon-react/icons/Search'
 import { useReports } from '@/api/queries'
-import { useDeleteReport, useStopReport } from '@/api/mutations'
+import { useDeleteReport, useResumeReport, useStopReport } from '@/api/mutations'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Pagination } from '@/components/ui/Pagination'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select } from '@/components/ui/select'
+import { IconFrame } from '@/components/ui/IconFrame'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { toast } from '@/lib/toast'
 import { ReportTable } from '@/components/reports/ReportTable'
@@ -30,6 +31,17 @@ export default function ReportsPage() {
   const { data, isLoading } = useReports(page, pageSize, search || undefined, status || undefined)
   const deleteMutation = useDeleteReport()
   const stopMutation = useStopReport()
+  const resumeMutation = useResumeReport()
+
+  const handleResume = (id: number) => {
+    resumeMutation.mutate(id, {
+      onSuccess: (resp) =>
+        toast.success(
+          resp?.status === 'awaiting_approval' ? '已恢复至大纲确认，请审阅后继续' : '断点续跑已启动'
+        ),
+      onError: () => toast.error('断点续跑启动失败'),
+    })
+  }
 
   const handleConfirm = async () => {
     if (!confirm) return
@@ -49,27 +61,24 @@ export default function ReportsPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-6">
+    <div className="flex flex-1 flex-col gap-8">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">报告列表</h1>
-          <p className="mt-1 text-sm text-muted-foreground">管理你创建的所有报告</p>
-        </div>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">报告列表</h1>
         <Link to="/reports/new">
-          <Button>
-            <Plus className="mr-2 h-4 w-4" />
-            创建报告
+          <Button className="gap-2">
+            <IconFrame icon={Add} />
+            <span>创建报告</span>
           </Button>
         </Link>
       </div>
 
-      <div className="flex items-center gap-3">
-        <div className="flex flex-1 items-center rounded-md border border-input bg-card px-3 shadow-sm">
-          <Search className="mr-2 h-4 w-4 text-muted-foreground" />
+      <div className="flex items-center gap-4">
+        <div className="flex h-10 flex-1 items-center gap-2 rounded-lg border border-input bg-card px-3">
+          <IconFrame icon={Search} iconClassName="text-muted-foreground" />
           <input
             type="text"
             placeholder="搜索报告标题"
-            className="h-10 flex-1 border-none bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            className="h-full flex-1 border-none bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
             value={searchInput}
             onChange={(e) => {
               setSearchInput(e.target.value)
@@ -78,7 +87,7 @@ export default function ReportsPage() {
           />
         </div>
         <Select
-          className="w-36"
+          className="w-40"
           value={status}
           onChange={(v) => {
             setStatus(v)
@@ -88,39 +97,38 @@ export default function ReportsPage() {
         />
       </div>
 
-      <Card className="flex flex-1 flex-col">
-        <CardContent className="flex flex-1 flex-col p-0">
-          {isLoading ? (
-            <div className="space-y-3 p-4">
-              {[...Array(10)].map((_, i) => (
-                <Skeleton key={i} className="h-12 w-full" />
-              ))}
+      <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card">
+        {isLoading ? (
+          <div className="space-y-3 p-6">
+            {[...Array(10)].map((_, i) => (
+              <Skeleton key={i} className="h-12 w-full" />
+            ))}
+          </div>
+        ) : (
+          <>
+            <div className="flex-1 overflow-auto">
+              <ReportTable
+                reports={data?.items ?? []}
+                onStop={(id) => setConfirm({ kind: 'stop', id })}
+                onResume={handleResume}
+                onDelete={(id) => setConfirm({ kind: 'delete', id })}
+              />
             </div>
-          ) : (
-            <>
-              <div className="flex-1 overflow-auto">
-                <ReportTable
-                  reports={data?.items ?? []}
-                  onStop={(id) => setConfirm({ kind: 'stop', id })}
-                  onDelete={(id) => setConfirm({ kind: 'delete', id })}
-                />
-              </div>
-              {data && data.total > 0 && (
-                <Pagination
-                  page={page}
-                  pageSize={pageSize}
-                  total={data.total}
-                  onPageChange={setPage}
-                  onPageSizeChange={(s) => {
-                    setPageSize(s)
-                    setPage(1)
-                  }}
-                />
-              )}
-            </>
-          )}
-        </CardContent>
-      </Card>
+            {data && data.total > 0 && (
+              <Pagination
+                page={page}
+                pageSize={pageSize}
+                total={data.total}
+                onPageChange={setPage}
+                onPageSizeChange={(s) => {
+                  setPageSize(s)
+                  setPage(1)
+                }}
+              />
+            )}
+          </>
+        )}
+      </div>
 
       <ConfirmDialog
         open={confirm?.kind === 'delete'}
@@ -137,7 +145,7 @@ export default function ReportsPage() {
         onClose={() => setConfirm(null)}
         onConfirm={handleConfirm}
         title="停止生成"
-        description="停止后当前进度会保留，但无法从中断处继续。确定停止？"
+        description="停止后已完成步骤的进度会保留，可随时通过「继续」断点续跑。确定停止？"
         confirmText="停止"
         loading={stopMutation.isPending}
       />

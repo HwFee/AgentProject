@@ -106,9 +106,16 @@ async def admin_stop_task(
     task = await ReportCRUD.get_task(db, task_id)
     if not task:
         raise AppException(status_code=404, message="任务不存在")
-    if task.status not in ("pending", "planning", "running"):
+    if task.status not in ("pending", "planning", "running", "awaiting_approval"):
         raise AppException(status_code=400, message="任务当前状态无法停止")
     await ReportCRUD.update_task_status(db, task_id, "cancelled")
+    # 与用户侧 /stop 一致：清扫 running 节点为 cancelled（含 completed_at），避免时间线一直转圈
+    try:
+        await ReportCRUD.cancel_running_nodes(db, task_id)
+    except Exception:
+        pass
+    from services.event_bus import event_bus
+    await event_bus.publish(task_id, "task.status", {"task_id": task_id, "status": "cancelled"})
     return ApiResponse(status_code=200, message="任务已停止")
 
 
@@ -119,9 +126,11 @@ async def admin_delete_task(
     _=Depends(require_admin),
 ):
     from crud.report import ReportCRUD
+    from routers.report import cleanup_task_disk_files
     task = await ReportCRUD.get_task(db, task_id)
     if not task:
         raise AppException(status_code=404, message="任务不存在")
+    cleanup_task_disk_files(task)
     await ReportCRUD.delete_task(db, task_id)
     return ApiResponse(status_code=200, message="删除成功")
 

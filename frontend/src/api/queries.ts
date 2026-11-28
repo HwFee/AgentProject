@@ -10,6 +10,8 @@ import type {
   ArtifactVersion,
   PaginatedResponse,
   PipelineView,
+  ReportChatMessage,
+  ReportSource,
   ReportStats,
   ReportStatus,
   ReportTask,
@@ -19,8 +21,16 @@ import type {
   UserProfile,
 } from '@/types'
 
-/** 任务是否为活跃态（决定轮询与否） */
 export function isActiveStatus(status?: string): boolean {
+  return (
+    status === 'pending' ||
+    status === 'planning' ||
+    status === 'running' ||
+    status === 'awaiting_approval'
+  )
+}
+
+export function isExecutingStatus(status?: string): boolean {
   return status === 'pending' || status === 'planning' || status === 'running'
 }
 
@@ -43,7 +53,7 @@ export function useReports(page = 1, pageSize = 10, search?: string, status?: st
   })
 }
 
-export function useReport(id: number | string | undefined) {
+export function useReport(id: number | string | undefined, streamConnected = false) {
   return useQuery({
     queryKey: ['reports', 'detail', id],
     queryFn: async () => {
@@ -51,11 +61,12 @@ export function useReport(id: number | string | undefined) {
       return data.data
     },
     enabled: !!id,
-    refetchInterval: (query) => (isActiveStatus(query.state.data?.status) ? 3000 : false),
+    refetchInterval: (query) =>
+      isExecutingStatus(query.state.data?.status) && !streamConnected ? 3000 : false,
   })
 }
 
-export function useReportStatus(taskId: number | string | undefined) {
+export function useReportStatus(taskId: number | string | undefined, streamConnected = false) {
   return useQuery({
     queryKey: ['report-status', taskId],
     queryFn: async () => {
@@ -63,11 +74,12 @@ export function useReportStatus(taskId: number | string | undefined) {
       return data.data
     },
     enabled: !!taskId,
-    refetchInterval: (query) => (isActiveStatus(query.state.data?.status) ? 3000 : false),
+    refetchInterval: (query) =>
+      isExecutingStatus(query.state.data?.status) && !streamConnected ? 3000 : false,
   })
 }
 
-export function useReportPipeline(taskId: number | string | undefined) {
+export function useReportPipeline(taskId: number | string | undefined, streamConnected = false) {
   return useQuery({
     queryKey: ['report-pipeline', taskId],
     queryFn: async () => {
@@ -75,11 +87,16 @@ export function useReportPipeline(taskId: number | string | undefined) {
       return data.data
     },
     enabled: !!taskId,
-    refetchInterval: (query) => (isActiveStatus(query.state.data?.status) ? 3000 : false),
+    refetchInterval: (query) =>
+      isExecutingStatus(query.state.data?.status) && !streamConnected ? 3000 : false,
   })
 }
 
-export function useReportArtifacts(taskId: number | string | undefined, active = false) {
+export function useReportArtifacts(
+  taskId: number | string | undefined,
+  active = false,
+  streamConnected = false
+) {
   return useQuery({
     queryKey: ['report-artifacts', taskId],
     queryFn: async () => {
@@ -87,7 +104,7 @@ export function useReportArtifacts(taskId: number | string | undefined, active =
       return data.data
     },
     enabled: !!taskId,
-    refetchInterval: active ? 3000 : false,
+    refetchInterval: active && !streamConnected ? 3000 : false,
   })
 }
 
@@ -104,7 +121,12 @@ export function useArtifactVersions(taskId: number | string | undefined, artifac
   })
 }
 
-export function useToolEvents(taskId: number | string | undefined, stepId?: string, active = false) {
+export function useToolEvents(
+  taskId: number | string | undefined,
+  stepId?: string,
+  active = false,
+  streamConnected = false
+) {
   return useQuery({
     queryKey: ['tool-events', taskId, stepId || 'all'],
     queryFn: async () => {
@@ -115,17 +137,46 @@ export function useToolEvents(taskId: number | string | undefined, stepId?: stri
       return data.data
     },
     enabled: !!taskId,
-    refetchInterval: active ? 3000 : false,
+    refetchInterval: active && !streamConnected ? 3000 : false,
+  })
+}
+
+export function useChatMessages(taskId: number | string | undefined) {
+  return useQuery({
+    queryKey: ['chat-messages', taskId],
+    queryFn: async () => {
+      const { data } = await apiClient.get<ApiResponse<ReportChatMessage[]>>(
+        `/api/reports/${taskId}/chat/messages`
+      )
+      return data.data
+    },
+    enabled: !!taskId,
+  })
+}
+
+export function useReportSources(taskId: number | string | undefined) {
+  return useQuery({
+    queryKey: ['report-sources', taskId],
+    queryFn: async () => {
+      const { data } = await apiClient.get<ApiResponse<ReportSource[]>>(
+        `/api/reports/${taskId}/sources`
+      )
+      return data.data
+    },
+    enabled: !!taskId,
   })
 }
 
 export function useReportStats() {
   return useQuery({
-    queryKey: ['reportStats'],
+    queryKey: ['reports', 'stats'],
     queryFn: async () => {
       const { data } = await apiClient.get<ApiResponse<ReportStats>>('/api/reports/stats')
       return data.data
     },
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchInterval: (query) => ((query.state.data?.running ?? 0) > 0 ? 5000 : false),
   })
 }
 

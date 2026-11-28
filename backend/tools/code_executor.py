@@ -24,37 +24,26 @@ DOCKER_RUN_USER = "1000:1000"
 # 数据分析代码生成的图表扩展名（skills/adapters/data_analyze.py 按此识别）
 CHART_EXTENSIONS = (".png", ".jpg", ".jpeg", ".svg")
 
-# 进程内缓存：docker 守护进程是否可用。守护进程关闭时 docker CLI 每次调用都要
-# 等连接超时，缓存避免每次执行都卡住；仅缓存 daemon 状态，镜像检查不缓存
-# （镜像可能被重新构建）。
 _docker_daemon_ok: Optional[bool] = None
 
 
 class SandboxUnavailable(Exception):
-    """代码执行沙箱不可用（Docker 守护进程未运行 / CLI 缺失 / 镜像不存在）。
-
-    data_analyze 适配器捕获该异常后跳过代码执行，降级为纯文本分析，
-    不会回退到宿主机执行。
-    """
+    """代码执行沙箱不可用（Docker 守护进程未运行 / CLI 缺失 / 镜像不存在）。"""
 
 
 class DockerSandboxExecutor:
-    """基于 `docker run` 的代码执行沙箱。
-
-    隔离措施：
-    - `--network none`：无网络，LLM 生成的代码无法外联
-    - `--memory 512m --cpus 1 --pids-limit 64`：资源上限
-    - `--read-only --tmpfs /tmp`：根文件系统只读，仅 /tmp 可写
-    - 非 root 用户（uid 1000）运行
-    - 每轮执行使用独立临时目录挂载到 /workspace，脚本与输出（图表）都在其中，
-      执行结束后图表文件复制回宿主机进程 CWD，临时目录随即清理
-    """
+    """基于 `docker run` 的代码执行沙箱。"""
 
     def __init__(self, timeout: int = 60, image: Optional[str] = None):
         self.timeout = timeout
         self.image = image or settings.code_exec_docker_image
 
-    def run(self, code: str) -> Dict:
+    def run(
+        self,
+        code: str,
+        input_dir: Optional[str] = None,
+        chart_output_dir: Optional[str] = None,
+    ) -> Dict:
         self._ensure_docker_ready()
 
         workdir = tempfile.mkdtemp(prefix="code-exec-")
@@ -64,14 +53,12 @@ class DockerSandboxExecutor:
             with open(script_path, "w", encoding="utf-8") as f:
                 f.write(code)
 
-            # 容器内以非 root 用户（uid 1000）写入挂载目录，需放开目录权限。
-            # 这是每轮执行的独立空临时目录，权限放开无安全影响。
             try:
                 os.chmod(workdir, 0o777)
             except OSError:
                 pass
 
-            argv = self._build_argv(workdir, cid_file)
+            argv = self._build_argv(workdir, cid_file, input_dir=input_dir)
             try:
                 result = subprocess.run(
                     argv, capture_output=True, text=True, timeout=self.timeout
@@ -82,12 +69,14 @@ class DockerSandboxExecutor:
                     "success": False,
                     "output": "",
                     "error": f"Code execution timed out after {self.timeout}s",
+                    "chart_files": [],
                 }
             except Exception as e:
                 return {
                     "success": False,
                     "output": "",
                     "error": str(e),
+                    "chart_files": [],
                 }
 
             stdout = result.stdout or ""
@@ -99,22 +88,28 @@ class DockerSandboxExecutor:
                     "success": False,
                     "output": "",
                     "error": error_msg.strip(),
+                    "chart_files": [],
                 }
 
-            # 把容器内生成的图表复制回宿主机进程 CWD（与旧宿主执行路径的落盘位置一致）
-            self._collect_chart_files(workdir)
+            chart_files = self._collect_chart_files(workdir, dest_dir=chart_output_dir)
             return {
                 "success": True,
                 "output": stdout.strip(),
                 "error": "",
+                "chart_files": chart_files,
             }
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
 
-    def _build_argv(self, workdir: str, cid_file: str) -> List[str]:
-        """构造 docker run 参数。workdir 使用正斜杠形式（Windows Docker 也接受）。"""
+    def _build_argv(
+        self,
+        workdir: str,
+        cid_file: str,
+        input_dir: Optional[str] = None,
+    ) -> List[str]:
+        """构造 docker run 参数。确保 -v <workdir>:/workspace 始终为第一个 -v 参数。"""
         volume = f"{workdir.replace(os.sep, '/')}:/workspace"
-        return [
+        argv = [
             "docker", "run",
             "--rm",
             "--network", "none",
@@ -125,19 +120,24 @@ class DockerSandboxExecutor:
             "--tmpfs", "/tmp",
             "--cidfile", cid_file,
             "-v", volume,
+        ]
+        if input_dir and os.path.isdir(input_dir):
+            abs_input = os.path.abspath(input_dir).replace(os.sep, "/")
+            argv.extend(["-v", f"{abs_input}:/inputs:ro"])
+
+        argv.extend([
             "-w", "/workspace",
             "-u", DOCKER_RUN_USER,
-            # 只读根文件系统下，把 HOME 与 matplotlib 缓存指到 /tmp（tmpfs）
             "-e", "HOME=/tmp",
             "-e", "MPLCONFIGDIR=/tmp/mplconfig",
             "-e", "PYTHONDONTWRITEBYTECODE=1",
             "-e", "PYTHONUNBUFFERED=1",
             self.image,
             "python", "/workspace/main.py",
-        ]
+        ])
+        return argv
 
     def _ensure_docker_ready(self) -> None:
-        """守护进程/镜像预检。守护进程状态按进程缓存；镜像检查每次执行做一次。"""
         global _docker_daemon_ok
         if _docker_daemon_ok is None:
             try:
@@ -170,7 +170,6 @@ class DockerSandboxExecutor:
             )
 
     def _kill_container(self, cid_file: str) -> None:
-        """docker run 超时后清理容器（--rm 会在容器停止后自动移除）。"""
         try:
             with open(cid_file, encoding="utf-8") as f:
                 cid = f.read().strip()
@@ -185,36 +184,38 @@ class DockerSandboxExecutor:
         except Exception:
             logger.exception("Failed to kill container %s", cid_file)
 
-    def _collect_chart_files(self, workdir: str) -> None:
-        """把容器 /workspace（=workdir）里生成的图表复制回宿主机进程 CWD，
-        使 data_analyze 的 os.path.exists(line) 探测与旧宿主执行路径行为一致。"""
+    def _collect_chart_files(
+        self, workdir: str, dest_dir: Optional[str] = None
+    ) -> List[str]:
+        """把容器 /workspace 里生成的图表复制回目标目录（默认进程 CWD）。"""
+        target_dir = dest_dir or os.getcwd()
+        if dest_dir:
+            os.makedirs(target_dir, exist_ok=True)
+        collected: List[str] = []
         for ext in CHART_EXTENSIONS:
-            for chart in glob.glob(os.path.join(workdir, f"*{ext}")):
+            for chart in sorted(glob.glob(os.path.join(workdir, f"*{ext}"))):
                 try:
-                    shutil.copy2(chart, os.getcwd())
+                    dest_path = os.path.join(target_dir, os.path.basename(chart))
+                    shutil.copy2(chart, dest_path)
+                    collected.append(dest_path)
                 except OSError:
-                    logger.warning("Failed to copy chart %s to CWD", chart)
+                    logger.warning("Failed to copy chart %s to %s", chart, target_dir)
+        return collected
 
 
 class CodeExecutor:
-    """
-    LLM 生成 Python 代码的执行器。
-
-    后端由 `settings.code_exec_backend` 控制（构造时可用 backend 参数覆盖，供测试/特殊场景）：
-    - "docker"（默认）：Docker 沙箱执行（见 DockerSandboxExecutor）。
-    - "host"：直接在宿主机子进程执行——**存在任意代码执行（RCE）风险**，
-      仅限本地调试，生产环境严禁使用。
-    - "disabled"：禁用代码执行，run() 直接返回 skipped 结果。
-
-    daemon/镜像不可用时抛 SandboxUnavailable（不回落宿主执行），
-    data_analyze 适配器捕获后降级为纯文本分析。
-    """
+    """LLM 生成 Python 代码的执行器。"""
 
     def __init__(self, timeout: int = 30, backend: Optional[str] = None):
         self.timeout = timeout
         self.backend = backend or settings.code_exec_backend
 
-    def run(self, code: str) -> Dict:
+    def run(
+        self,
+        code: str,
+        input_dir: Optional[str] = None,
+        chart_output_dir: Optional[str] = None,
+    ) -> Dict:
         backend = self.backend
         if backend == "host":
             logger.warning(
@@ -225,7 +226,7 @@ class CodeExecutor:
         if backend == "docker":
             return DockerSandboxExecutor(
                 timeout=self.timeout, image=settings.code_exec_docker_image
-            ).run(code)
+            ).run(code, input_dir=input_dir, chart_output_dir=chart_output_dir)
         if backend != "disabled":
             logger.warning(
                 "code_exec_backend=%s 未识别，按 disabled 处理（跳过代码执行）", backend
@@ -235,6 +236,7 @@ class CodeExecutor:
             "output": "",
             "error": "代码执行沙箱已禁用（code_exec_backend=disabled）",
             "skipped": True,
+            "chart_files": [],
         }
 
     def _run_on_host(self, code: str) -> Dict:
@@ -252,7 +254,7 @@ class CodeExecutor:
                 "sys.stdout = _stdout\n"
                 "sys.stderr = _stderr\n"
                 f"{code}\n"
-                "sys.stdout = _old_stdout\n"  # 先恢复
+                "sys.stdout = _old_stdout\n"
                 "sys.stderr = _old_stderr\n"
                 "print('__EXEC_RESULT__')\n"
                 "print(_stdout.getvalue(), end='')\n"
@@ -272,17 +274,15 @@ class CodeExecutor:
             stderr = result.stderr
 
             if result.returncode != 0:
-                # 提取错误信息中的有用部分
                 error_msg = stderr or stdout or "Execution failed"
-                # 去掉临时文件路径，避免泄露
                 error_msg = error_msg.replace(temp_path, "<script>")
                 return {
                     "success": False,
                     "output": "",
                     "error": error_msg,
+                    "chart_files": [],
                 }
 
-            # 提取实际输出（__EXEC_RESULT__ 之前的内容）
             if "__EXEC_RESULT__" in stdout:
                 parts = stdout.split("__EXEC_RESULT__")
                 actual_output = parts[0].strip() if parts else stdout.strip()
@@ -293,6 +293,7 @@ class CodeExecutor:
                 "success": True,
                 "output": actual_output,
                 "error": "",
+                "chart_files": [],
             }
 
         except subprocess.TimeoutExpired:
@@ -300,12 +301,14 @@ class CodeExecutor:
                 "success": False,
                 "output": "",
                 "error": f"Code execution timed out after {self.timeout}s",
+                "chart_files": [],
             }
         except Exception as e:
             return {
                 "success": False,
                 "output": "",
                 "error": str(e),
+                "chart_files": [],
             }
         finally:
             try:

@@ -9,13 +9,13 @@ const toneClasses: Record<string, string> = {
   muted: 'bg-muted text-muted-foreground',
 }
 
-/** 任务/步骤状态徽章：中文标签 + 语义色，全局统一 */
+/** 任务/步骤状态徽章：4px 栅格高、文字严格垂直水平居中 */
 export function StatusBadge({ status, className }: { status: string; className?: string }) {
   const tone = STATUS_TONES[status] || 'muted'
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium',
+        'inline-flex h-6 items-center justify-center rounded-full px-3 text-xs font-medium leading-none',
         toneClasses[tone],
         className
       )}

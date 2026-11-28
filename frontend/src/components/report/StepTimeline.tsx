@@ -1,18 +1,24 @@
-import { useState } from 'react'
-import { CheckCircle2, ChevronRight, Loader2, RotateCcw, XCircle } from 'lucide-react'
+import { memo, useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import TickCircle from 'reicon-react/icons/TickCircle'
+import XCircle from 'reicon-react/icons/XCircle'
+import ChevronRight from 'reicon-react/icons/ChevronRight'
+import RotateLeft from 'reicon-react/icons/RotateLeft'
 import type { Artifact, ToolEvent } from '@/types'
 import type { StepRow } from './model'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { IconFrame } from '@/components/ui/IconFrame'
 import { StepEventRow } from './StepEventRow'
 import { DurationText } from './DurationText'
 import { cn } from '@/lib/utils'
 
 function StepMarker({ status }: { status: string }) {
-  if (status === 'completed') return <CheckCircle2 className="h-5 w-5 text-success" />
-  if (status === 'failed') return <XCircle className="h-5 w-5 text-destructive" />
+  if (status === 'completed') return <IconFrame icon={TickCircle} iconClassName="text-success" />
+  if (status === 'failed') return <IconFrame icon={XCircle} iconClassName="text-destructive" />
+  if (status === 'cancelled') return <IconFrame icon={XCircle} iconClassName="text-muted-foreground" />
   if (status === 'running' || status === 'planning')
-    return <Loader2 className="h-5 w-5 animate-spin text-primary" />
-  return <span className="block h-5 w-5 rounded-full border-2 border-border bg-card" />
+    return <IconFrame icon={Loader2} iconClassName="animate-spin text-primary" />
+  return <span className="block h-3 w-3 rounded-full border-2 border-border bg-card" />
 }
 
 interface StepTimelineProps {
@@ -24,8 +30,7 @@ interface StepTimelineProps {
   onSelectArtifact: (event: ToolEvent, artifact?: Artifact) => void
 }
 
-/** 执行过程时间线（详情页中栏）：步骤可展开查看工具事件，完成后可单独重跑 */
-export function StepTimeline({
+export const StepTimeline = memo(function StepTimeline({
   steps,
   artifactsById,
   canRerun,
@@ -36,75 +41,85 @@ export function StepTimeline({
   const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({})
 
   return (
-    <div className="relative pl-8">
-      {steps.length > 1 && <div className="absolute bottom-5 left-[9px] top-5 w-px bg-border" />}
+    <div className="relative pl-6">
+      {steps.length > 1 && <div className="absolute bottom-4 left-2 top-4 w-px bg-border" />}
       <div className="space-y-1">
         {steps.map((step) => {
-          const expanded = !!expandedSteps[step.id]
           const active = step.status === 'running' || step.status === 'planning'
+          const expanded = expandedSteps[step.id] ?? active
+          const totalTokens = step.tokenUsage?.total_tokens
+          const isRerunning = rerunningStep === step.id
           return (
             <div key={step.id} className="relative">
-              <span className="absolute -left-8 top-3 z-10 flex h-5 w-5 items-center justify-center bg-card">
+              <span className="absolute -left-6 top-2 z-10 flex h-6 w-6 items-center justify-center bg-card">
                 <StepMarker status={step.status} />
               </span>
               <div
                 className={cn(
-                  'rounded-md border border-transparent transition-colors',
-                  expanded ? 'border-border bg-card shadow-sm' : 'hover:bg-accent/60'
+                  'group rounded-xl border border-transparent transition-colors',
+                  expanded ? 'border-border bg-card' : 'hover:bg-accent/60'
                 )}
               >
                 <div
                   role="button"
                   tabIndex={0}
-                  className="flex w-full cursor-pointer items-center gap-3 px-3 py-3 text-left"
-                  onClick={() => setExpandedSteps((prev) => ({ ...prev, [step.id]: !prev[step.id] }))}
+                  className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left"
+                  onClick={() => setExpandedSteps((prev) => ({ ...prev, [step.id]: !expanded }))}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault()
-                      setExpandedSteps((prev) => ({ ...prev, [step.id]: !prev[step.id] }))
+                      setExpandedSteps((prev) => ({ ...prev, [step.id]: !expanded }))
                     }
                   }}
                 >
-                  <ChevronRight
-                    className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')}
+                  <IconFrame
+                    icon={ChevronRight}
+                    iconClassName={cn('text-muted-foreground transition-transform', expanded && 'rotate-90')}
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-semibold text-foreground">{step.name}</h3>
-                      <StatusBadge status={step.status} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-foreground">{step.name}</span>
+                      <StatusBadge status={step.status} className="h-5 px-2 text-xs" />
                     </div>
-                    {step.events.length > 0 && (
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {step.completedEvents}/{step.events.length} 个工具调用
-                        {step.artifacts.length ? `，生成 ${step.artifacts.length} 个文件` : ''}
-                      </p>
-                    )}
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      {step.events.length > 0 && (
+                        <span>
+                          {step.completedEvents}/{step.events.length} 事件
+                        </span>
+                      )}
+                      {totalTokens ? <span>{totalTokens.toLocaleString()} tok</span> : null}
+                    </div>
                   </div>
                   {canRerun && !active && (
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation()
                         onRerun(step.id)
                       }}
-                      disabled={rerunningStep === step.id}
-                      className="flex shrink-0 items-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+                      disabled={isRerunning}
+                      className={cn(
+                        'flex h-8 shrink-0 items-center gap-1 rounded-lg border border-border px-2 text-xs text-muted-foreground transition-all hover:bg-accent hover:text-foreground disabled:opacity-50',
+                        isRerunning
+                          ? 'opacity-100'
+                          : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                      )}
                       title="重跑此步骤及其下游"
                     >
-                      {rerunningStep === step.id ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <RotateCcw className="h-3 w-3" />
-                      )}
-                      重跑
+                      <IconFrame
+                        icon={isRerunning ? Loader2 : RotateLeft}
+                        iconClassName={isRerunning ? 'animate-spin' : undefined}
+                      />
+                      <span>重跑</span>
                     </button>
                   )}
-                  <span className="shrink-0 rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
+                  <span className="shrink-0 text-xs text-muted-foreground">
                     <DurationText startedAt={step.startedAt} completedAt={step.completedAt} />
                   </span>
                 </div>
 
                 {expanded && step.events.length > 0 && (
-                  <div className="border-t border-border px-3 pb-3">
+                  <div className="border-t border-border px-3 pb-2">
                     <div className="divide-y divide-border">
                       {step.events.map((event) => (
                         <StepEventRow
@@ -118,8 +133,8 @@ export function StepTimeline({
                   </div>
                 )}
                 {expanded && step.events.length === 0 && (
-                  <div className="border-t border-border px-3 py-3 text-xs text-muted-foreground">
-                    该步骤暂无工具事件记录
+                  <div className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
+                    暂无工具调用事件
                   </div>
                 )}
               </div>
@@ -129,4 +144,4 @@ export function StepTimeline({
       </div>
     </div>
   )
-}
+})

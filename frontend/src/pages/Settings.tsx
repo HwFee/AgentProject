@@ -9,7 +9,7 @@ import { cn, formatDateTime } from '@/lib/utils'
 import type { UserProfile } from '@/types'
 
 const inputClass =
-  'w-full rounded-lg border border-input bg-card px-4 py-2.5 text-sm text-foreground shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-ring'
+  'h-10 w-full rounded-lg border border-input bg-card px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-ring'
 
 function ProfileForm({ profile }: { profile: UserProfile }) {
   const { user, setAuth, token } = useAuthStore()
@@ -28,7 +28,7 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
   }
 
   return (
-    <div className="space-y-5 rounded-xl border border-border bg-card p-6 shadow-sm">
+    <div className="space-y-6 rounded-xl border border-border bg-card p-8">
       <div>
         <label className="mb-2 block text-sm font-medium text-foreground">用户名</label>
         <input className={inputClass} value={username} onChange={(e) => setUsername(e.target.value)} />
@@ -41,7 +41,7 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
         <label className="mb-2 block text-sm font-medium text-foreground">角色</label>
         <span
           className={cn(
-            'inline-flex rounded-full px-3 py-1 text-xs font-medium',
+            'inline-flex h-6 items-center justify-center rounded-full px-3 text-xs font-medium leading-none',
             profile.role === 'admin' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
           )}
         >
@@ -52,8 +52,8 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
         <label className="mb-2 block text-sm font-medium text-foreground">注册时间</label>
         <input readOnly className={cn(inputClass, 'text-muted-foreground')} value={formatDateTime(profile.created_at)} />
       </div>
-      <div className="flex justify-end border-t border-border pt-5">
-        <Button onClick={handleSave} disabled={updateProfile.isPending} className="h-10 px-6">
+      <div className="flex justify-end border-t border-border pt-6">
+        <Button onClick={handleSave} disabled={updateProfile.isPending} className="px-6">
           {updateProfile.isPending ? '保存中...' : '保存信息'}
         </Button>
       </div>
@@ -88,7 +88,7 @@ function PasswordForm() {
   }
 
   return (
-    <div className="space-y-5 rounded-xl border border-border bg-card p-6 shadow-sm">
+    <div className="space-y-6 rounded-xl border border-border bg-card p-8">
       <div>
         <label className="mb-2 block text-sm font-medium text-foreground">当前密码</label>
         <input
@@ -119,11 +119,11 @@ function PasswordForm() {
           placeholder="请再次输入新密码"
         />
       </div>
-      <div className="flex justify-end border-t border-border pt-5">
+      <div className="flex justify-end border-t border-border pt-6">
         <Button
           onClick={handleSubmit}
           disabled={updatePassword.isPending || !oldPassword || !newPassword}
-          className="h-10 px-6"
+          className="px-6"
         >
           {updatePassword.isPending ? '修改中...' : '修改密码'}
         </Button>
@@ -149,8 +149,7 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto w-full max-w-3xl">
       <div className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight">设置</h1>
-        <p className="mt-1 text-sm text-muted-foreground">管理你的账号信息</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">设置</h1>
       </div>
 
       <div className="mb-6 border-b border-border">
@@ -163,6 +162,7 @@ export default function SettingsPage() {
           ).map((tab) => (
             <button
               key={tab.key}
+              type="button"
               className={cn(
                 'border-b-2 px-1 pb-3 text-sm font-medium transition-colors',
                 activeTab === tab.key

@@ -1,11 +1,62 @@
 from models.report import ReportTask
 from pipeline.types import PipelinePlan, PipelineStep
 
+VALID_MODES = ("generate", "template", "reference", "edit")
+
 
 class PipelinePlanner:
+    @staticmethod
+    def resolve_mode(task: ReportTask) -> str:
+        raw_mode = getattr(task, "mode", "generate")
+        if isinstance(raw_mode, str) and raw_mode in VALID_MODES:
+            return raw_mode
+        return "generate"
+
     def plan(self, task: ReportTask) -> PipelinePlan:
+        mode = self.resolve_mode(task)
         has_attachments = bool(getattr(task, "attachments", None))
 
+        if mode == "edit":
+            steps = [
+                PipelineStep(
+                    id="requirement_intake",
+                    name="原稿与修改诊断",
+                    skill_id="requirement.intake",
+                    input_keys=["requirement", "attachments"],
+                    output_key="normalized_requirement",
+                    config={"mode": "edit"},
+                ),
+                PipelineStep(
+                    id="de_ai_polish",
+                    name="定向精修与润色",
+                    skill_id="writing.de_ai_polish",
+                    input_keys=["normalized_requirement", "attachments"],
+                    output_key="polished_report",
+                    depends_on=["requirement_intake"],
+                    config={"mode": "edit"},
+                ),
+                PipelineStep(
+                    id="quality_check",
+                    name="质量检查",
+                    skill_id="review.quality_check",
+                    input_keys=["polished_report", "normalized_requirement"],
+                    output_key="quality_report",
+                    depends_on=["de_ai_polish", "requirement_intake"],
+                    config={"mode": "edit"},
+                ),
+                PipelineStep(
+                    id="export_files",
+                    name="导出文件",
+                    skill_id="export.report_files",
+                    input_keys=["polished_report"],
+                    output_key="exported_files",
+                    depends_on=["quality_check"],
+                    config={"mode": "edit"},
+                ),
+            ]
+            return PipelinePlan(id=f"pipeline_{task.id}", task_id=task.id, steps=steps)
+
+        mode_cfg = {"mode": mode}
         steps = [
             PipelineStep(
                 id="requirement_intake",
@@ -13,6 +64,7 @@ class PipelinePlanner:
                 skill_id="requirement.intake",
                 input_keys=["requirement"],
                 output_key="normalized_requirement",
+                config=dict(mode_cfg),
             ),
             PipelineStep(
                 id="outline_plan",
@@ -21,14 +73,16 @@ class PipelinePlanner:
                 input_keys=["normalized_requirement"],
                 output_key="report_outline",
                 depends_on=["requirement_intake"],
+                config=dict(mode_cfg),
             ),
             PipelineStep(
                 id="research_collect",
-                name="资料收集",
+                name="资料收集" if mode != "reference" else "附件精读与查证",
                 skill_id="research.collect",
-                input_keys=["normalized_requirement", "attachments"],
+                input_keys=["normalized_requirement", "report_outline", "attachments"],
                 output_key="research_notes",
-                depends_on=["requirement_intake"],
+                depends_on=["outline_plan"],
+                config=dict(mode_cfg),
             ),
         ]
 
@@ -38,9 +92,10 @@ class PipelinePlanner:
                     id="data_analyze",
                     name="数据分析",
                     skill_id="data.analyze",
-                    input_keys=["attachments", "research_notes"],
+                    input_keys=["attachments", "normalized_requirement"],
                     output_key="data_insights",
-                    depends_on=["research_collect"],
+                    depends_on=["outline_plan"],
+                    config=dict(mode_cfg),
                 )
             )
 
@@ -58,6 +113,7 @@ class PipelinePlanner:
                 input_keys=data_input_keys,
                 output_key="draft_report",
                 depends_on=data_deps,
+                config=dict(mode_cfg),
             ),
             PipelineStep(
                 id="de_ai_polish",
@@ -66,6 +122,7 @@ class PipelinePlanner:
                 input_keys=["draft_report"],
                 output_key="polished_report",
                 depends_on=["draft_report"],
+                config=dict(mode_cfg),
             ),
             PipelineStep(
                 id="quality_check",
@@ -74,6 +131,7 @@ class PipelinePlanner:
                 input_keys=["polished_report", "normalized_requirement"],
                 output_key="quality_report",
                 depends_on=["de_ai_polish", "requirement_intake"],
+                config=dict(mode_cfg),
             ),
             PipelineStep(
                 id="export_files",
@@ -81,7 +139,8 @@ class PipelinePlanner:
                 skill_id="export.report_files",
                 input_keys=["polished_report"],
                 output_key="exported_files",
-                depends_on=["de_ai_polish"],
+                depends_on=["quality_check"],
+                config=dict(mode_cfg),
             ),
         ])
 

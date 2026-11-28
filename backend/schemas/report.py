@@ -26,6 +26,7 @@ class ReportTaskResponse(BaseModel):
     requirement: str
     status: str
     mode: Optional[str] = None
+    template_file_id: Optional[int] = None
     final_report_md: Optional[str] = None
     pdf_path: Optional[str] = None
     docx_path: Optional[str] = None
@@ -56,12 +57,14 @@ class AttachmentResponse(BaseModel):
 class NodeResponse(BaseModel):
     node_id: str
     agent_type: str
+    model_used: Optional[str] = None
     status: str
     started_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
     input_data: Optional[Dict[str, Any]] = None
     output_data: Optional[Dict[str, Any]] = None
     output_summary: Optional[str] = None
+    token_usage: Optional[Dict[str, Any]] = None
     retry_count: int = 0
     model_config = ConfigDict(from_attributes=True)
 
